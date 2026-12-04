@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>pixel states</title>
+<style>
+  :root {
+    --bg: #121211;
+    --ink: #E6E3DC;
+    --muted: #6E6C67;
+    --line: #262624;
+    --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; color: var(--ink); font: 12px/1.6 var(--mono); -webkit-font-smoothing: antialiased; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+
+  /* stage */
+  .stage { position: relative; height: 100vh; min-height: 560px; display: grid; place-items: center; }
+  .corner { position: absolute; }
+  .tl { top: 24px; left: 28px; }
+  .tr { top: 24px; right: 28px; color: var(--muted); }
+  .bl { bottom: 24px; left: 28px; }
+  .br { bottom: 24px; right: 28px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .br button { color: var(--muted); }
+  .br button:hover { color: var(--ink); }
+  .br button[aria-pressed="true"] { color: var(--ink); }
+  .br .sep { color: var(--line); }
+  .note { color: var(--muted); }
+
+  /* sections */
+  section.block { border-top: 1px solid var(--line); padding: 28px 28px 96px; }
+  .block-head { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 72px; }
+
+  .row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px; }
+  .spec { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+  .spec span { color: var(--muted); }
+
+  .usage { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
+  .q { color: var(--muted); margin-bottom: 20px; }
+  .status { display: flex; align-items: center; gap: 10px; height: 18px; margin-bottom: 14px; }
+  .status-text { color: var(--muted); }
+  .answer { max-width: 44ch; min-height: 7.5em; }
+  .actions { margin-top: 24px; display: flex; gap: 16px; color: var(--muted); }
+  .actions button:hover { color: var(--ink); }
+  pre { margin: 0; font: 12px/1.8 var(--mono); color: var(--muted); }
+  pre b { font-weight: 400; color: var(--ink); }
+
+  footer { border-top: 1px solid var(--line); padding: 24px 28px; color: var(--muted); display: flex; justify-content: space-between; }
+
+  @media (max-width: 900px) {
+    .row { grid-template-columns: repeat(3, 1fr); row-gap: 48px; }
+    .usage { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<section class="stage" aria-label="Preview">
+  <span class="corner tl">pixel states</span>
+  <span class="corner tr">ai status indicators · 1-bit · 4kb</span>
+  <canvas id="hero"></canvas>
+  <span class="corner bl"><span id="heroLabel" aria-hidden="true">thinking</span><span class="sr" aria-live="polite" id="heroLive"></span></span>
+  <nav class="corner br" id="tabs" aria-label="Choose state"></nav>
+</section>
+
+<section class="block">
+  <div class="block-head"><span>states</span><span>06</span></div>
+  <div class="row" id="row"></div>
+</section>
+
+<section class="block">
+  <div class="block-head"><span>inline</span><span>24 × 12 px</span></div>
+  <div class="usage">
+    <div>
+      <div class="q">find me pixel fonts for a 2027 landing</div>
+      <div class="status">
+        <canvas id="chip"></canvas>
+        <span class="status-text" id="chipText" aria-hidden="true"></span>
+        <span class="sr" aria-live="polite" id="chipLive"></span>
+      </div>
+      <div class="answer" id="answer"></div>
+      <div class="actions"><button id="replay">replay</button><button id="fail">simulate error</button></div>
+    </div>
+<pre>import { PixelState } from './pixel-states.js'
+
+const status = new PixelState(canvas, { color: '#E6E3DC' })
+
+status.setState(<b>'searching'</b>)   // tool call
+status.setState(<b>'generating'</b>)  // first token
+status.setState(<b>'done'</b>)
+
+// thinking  searching  generating
+// listening done       error</pre>
+  </div>
+</section>
+
+<footer><span>canvas + 8×8 bayer dither</span><span>respects reduced motion</span></footer>
+
+<script type="module">
+  import { PixelState, TextScramble } from './pixel-states.js';
+
+  const INK = '#E6E3DC';
+  const ORDER = ['thinking', 'searching', 'generating', 'listening', 'done', 'error'];
+  const base = { color: INK, spark: INK };
+
+  // stage
+  const hero = new PixelState(document.getElementById('hero'), { ...base, cols: 48, rows: 48, cell: 5, gap: 1, transition: 700 });
+  const heroLabel = new TextScramble(document.getElementById('heroLabel'));
+  const heroLive = document.getElementById('heroLive');
+  const tabs = document.getElementById('tabs');
+
+  function select(name) {
+    hero.setState(name);
+    heroLabel.set(name);
+    heroLive.textContent = name;
+    for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.state === name));
+  }
+
+  ORDER.forEach((name, i) => {
+    if (i) tabs.insertAdjacentHTML('beforeend', '<span class="sep">/</span>');
+    const b = document.createElement('button');
+    b.dataset.state = name;
+    b.textContent = name;
+    b.addEventListener('click', () => select(name));
+    tabs.append(b);
+  });
+  select('thinking');
+
+  // specimens
+  const row = document.getElementById('row');
+  for (const name of ORDER) {
+    const el = document.createElement('div');
+    el.className = 'spec';
+    const c = document.createElement('canvas');
+    el.append(c);
+    el.insertAdjacentHTML('beforeend', `<span>${name}</span>`);
+    row.append(el);
+    new PixelState(c, { ...base, state: name, cols: 32, rows: 32, cell: 3, gap: 1, loop: true });
+  }
+
+  // inline demo
+  const chip = new PixelState(document.getElementById('chip'), { ...base, cols: 12, rows: 6, cell: 2, gap: 0, transition: 300 });
+  const chipText = new TextScramble(document.getElementById('chipText'));
+  const chipLive = document.getElementById('chipLive');
+  const answer = document.getElementById('answer');
+  const ANSWER = 'Three that hold up at small sizes: Silkscreen for labels, Departure Mono for body, Pixelify Sans for headlines.';
+
+  let timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  function status(state, text) { chip.setState(state); chipText.set(text); chipLive.textContent = text; }
+
+  function run() {
+    clear();
+    answer.textContent = '';
+    const t0 = performance.now();
+    status('thinking', 'thinking');
+    later(1600, () => status('searching', 'searching 12 sources'));
+    later(3900, () => {
+      status('generating', 'writing');
+      const words = ANSWER.split(' ');
+      words.forEach((w, i) => later(i * 85, () => { answer.textContent += (i ? ' ' : '') + w; }));
+      later(words.length * 85 + 200, () => {
+        status('done', `done · ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+        later(4000, run);
+      });
+    });
+  }
+  document.getElementById('replay').addEventListener('click', run);
+  document.getElementById('fail').addEventListener('click', () => { clear(); status('error', 'failed · retrying'); later(3000, run); });
+  run();
+</script>
+</body>
+</html>
